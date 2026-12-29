@@ -24,7 +24,7 @@ Clique no link acima, abra a página em **Chrome ou Edge no desktop**, escolha u
 
 ---
 
-> **Atualização v1.0.24:** preserva integralmente a otimização de performance do Markdown e o suporte a **imagens locais** introduzido na v1.0.22, incluindo resolução relativa ao arquivo `.md`, resolução por `/` a partir da pasta raiz, Object URLs `blob:` temporárias, cache por `lastModified + size`, concorrência controlada e preservação do SVG inline sanitizado. A v1.0.23 ajustou a experiência visual do Preview Markdown para que **citações `>` e links respeitem a cor de texto escolhida pelo usuário**: blockquotes deixam de usar cor textual de auto-contraste e links deixam de depender do azul fixo `#4493F2`, herdando a cor do texto e permanecendo identificáveis por sublinhado/foco acessível. O workspace também ganhou **Empty States nativos com os SVGs reais da própria aplicação e somente atalhos realmente existentes**. A v1.0.24 corrige a integração desse Empty State com o editor legado: quando não há documento ativo, `editor-head` e `mdWorkspace` deixam de competir visualmente com o estado vazio; sem raiz autorizada a aplicação orienta a seleção/reativação da pasta, e com raiz ativa porém nenhuma aba aberta mostra **“Nenhuma nota aberta”** com ações para Nova nota, Nova pasta, Personalização e acesso aos Atalhos. As mensagens legadas de editor vazio foram removidas. A publicação/SEO permanece sincronizada, incluindo `softwareVersion` v1.0.24.
+> **Atualização v1.1.0-rc.1:** a página passa a ser gerada a partir do núcleo comum da família ANOTAÇÕES. Principais mudanças: textos dos diagramas Mermaid sempre legíveis sobre a cor em que aparecem, sem mexer na cor de texto escolhida no próprio diagrama; configurações em abas, com cor da página e do logo; busca em painel próprio, com resultados que levam ao trecho; bloco rápido para anotar antes de escolher o nome do arquivo; recuperação de rascunhos por janela; backup preventivo antes de uma importação que sobrescreve; e um formato único de backup entre os aplicativos da família. A importação confere o arquivo inteiro antes de gravar e recusa versões desconhecidas. As preferências, a sessão e a pasta raiz da v1.0.24 são reaproveitadas na mesma origem do navegador.
 
 ## Sumário
 
@@ -55,7 +55,7 @@ Na prática, a aplicação permite:
 - criar, abrir, editar, renomear, mover e excluir arquivos `.txt` e `.md`;
 - trabalhar com várias notas abertas em abas;
 - trabalhar com Markdown em três modos — **Editar**, **Live Preview** e **View** — sem abandonar o fluxo local;
-- exportar/importar a estrutura em JSON;
+- exportar/importar a estrutura em JSON, sem limite de quantidade de notas ou de tamanho, com até 64 níveis de pastas;
 - personalizar cores, fontes, tamanhos e opções de exibição.
 
 A ideia central é manter suas anotações em arquivos simples, portáveis e fáceis de versionar, sem obrigar o uso de banco de dados, login, backend ou formato proprietário.
@@ -239,7 +239,7 @@ Recursos observados no arquivo atual:
 | Links Markdown | Links, `:visited`, `:hover`, `:active` e `:focus` herdam a cor do texto configurada, sem azul fixo. A identificação visual permanece por sublinhado e foco acessível. |
 | Imagens locais | `./` e `../` resolvem em relação ao `.md` atual; `/` resolve a partir da pasta raiz autorizada. Os arquivos são carregados via File System Access API e exibidos por Object URL `blob:` temporária. |
 
-> **Nota de manutenção sobre KaTeX:** no `index.html` atual, a renderização matemática é feita por regras próprias registradas no `markdown-it`, usando `window.katex` diretamente. Portanto, o funcionamento observado depende de `libs/katex.min.js`, `libs/katex.min.css` e das fontes em `libs/fonts/`. O arquivo `libs/markdown-it-katex.min.js` permanece listado no repositório por compatibilidade histórica, rastreabilidade de distribuição e inventário de licenças; se ele for removido fisicamente no futuro, remova também sua entrada em `LICENCAS-E-ATRIBUICOES.md`.
+> **Nota de manutenção sobre KaTeX:** no `index.html` atual, a renderização matemática é feita por regras próprias registradas no `markdown-it`, usando `window.katex` diretamente. Portanto, o funcionamento observado depende de `libs/katex.min.js`, `libs/katex.min.css` e das fontes em `libs/fonts/`.
 
 ### Imagens locais no Markdown
 
@@ -353,7 +353,7 @@ Pontos importantes:
 - as variantes **ANOTAÇÕES (File System Access API)** e **ANOTAÇÕES_noAPI** usam namespaces de armazenamento diferentes, evitando que árvore, abas, autosave e preferências de uma variante contaminem a outra;
 - o cache da variante com File System Access API pode conter cópias locais temporárias do conteúdo de `.txt`/`.md`; limpar os dados do site remove esse cache, mas não apaga os arquivos reais da pasta escolhida;
 - o app não usa backend obrigatório para armazenar suas notas;
-- imagens e mídias externas no Markdown podem ser carregadas pelo navegador quando a CSP e o conteúdo permitirem.
+- imagens, áudio e vídeo de outra origem no Markdown só são carregados depois do botão **Carregar**, e a autorização vale apenas para a exibição atual.
 
 ---
 
@@ -469,7 +469,7 @@ Este repositório inclui documentação específica de segurança em [PENTEST-RE
 
 Medidas e características relevantes observadas no `index.html` atual:
 
-> **Higiene de CSS:** o projeto evita `!important` como solução normal de especificidade. As ocorrências remanescentes são restritas a exceções técnicas auditadas, como estados globais temporários, acessibilidade (`prefers-reduced-motion`) e compatibilidade controlada do Mermaid. Correções futuras devem preferir cascata, escopo e especificidade mínima suficiente. O ciclo v1.0.23–v1.0.24 também removeu dependências visuais fixas desnecessárias do Preview e eliminou o fluxo legado de mensagens do editor vazio em vez de apenas escondê-lo.
+> **Higiene de CSS:** o código próprio do projeto não usa `!important`. Correções devem preferir cascata, escopo e especificidade mínima suficiente.
 
 - **CSP via `<meta http-equiv="Content-Security-Policy">`**;
 - `connect-src 'none'`, reduzindo conexões ativas iniciadas por APIs como `fetch`;
@@ -511,12 +511,10 @@ Medidas e características relevantes observadas no `index.html` atual:
 - Exclusões físicas passam por confirmação explícita; pastas com arquivos diferentes de `.txt`/`.md` recebem alerta reforçado, pois esses arquivos não aparecem na árvore do app.
 - Autosave ligado não é tratado como prova de persistência: enquanto uma aba estiver marcada como alterada, fechamento/troca estrutural continuam protegidos.
 - As operações sensíveis de filesystem são serializadas e registradas localmente em log de integridade no IndexedDB para facilitar diagnóstico.
-- A ordem manual da árvore fica no IndexedDB; se o usuário limpar os dados do site/origem, essa preferência pode ser perdida. Arquivos `.anotacoes-order.json` e `.vivo-note-order.json` são legados de versões antigas. A aplicação pode migrar a ordem para IndexedDB, mas não os remove automaticamente durante startup/sincronização.
+- A ordem manual da árvore fica no IndexedDB; se o usuário limpar os dados do site/origem, essa preferência pode ser perdida. Arquivos `.anotacoes-order.json` são legados de versões antigas. A aplicação pode migrar a ordem para IndexedDB, mas não os remove automaticamente durante startup/sincronização.
 - A CSP por meta tag não substitui todos os controles possíveis de um servidor com headers HTTP.
 - O preview permite HTML dentro do Markdown, mas depende de sanitização rigorosa para reduzir risco de XSS.
 - O identificador interno baseado em `encodeStableFsId` cresce proporcionalmente ao tamanho do caminho. Isso é adequado ao uso atual; caminhos absurdamente longos são risco residual baixo e documentado para avaliação futura.
-- A variante **ANOTAÇÕES_noAPI** mantém as notas no armazenamento do navegador e, por isso, possui limite prático menor que a variante baseada em arquivos reais; migrar o conteúdo dessa variante para IndexedDB permanece uma evolução futura, não uma dependência da versão atual.
-- Na variante **ANOTAÇÕES_noAPI**, o Autosave também preserva corretamente drafts ao trocar rapidamente de aba ou abrir o Preview Markdown; a variante continua sem File System Access API e sem IndexedDB.
 
 ---
 
@@ -536,8 +534,10 @@ A árvore abaixo representa a estrutura esperada do repositório completo. Algun
 ├─ index.html
 ├─ social-preview.png
 ├─ README.md
+├─ sitemap.xml
 ├─ LICENSE
 ├─ LICENCAS-E-ATRIBUICOES.md
+├─ LICENCAS-DE-TERCEIROS.txt
 ├─ PENTEST-REPORT.md
 ├─ CMD_Leia_abrir-pagina-localmente.txt
 ├─ abrir_html_local_py.bat
@@ -552,14 +552,11 @@ A árvore abaixo representa a estrutura esperada do repositório completo. Algun
    ├─ katex.min.js
    ├─ markdown-it.min.js
    ├─ markdown-it-footnote.min.js
-   ├─ markdown-it-katex.min.js
    ├─ markdown-it-task-lists.min.js
    ├─ mermaid.min.js
    └─ fonts/
       └─ KaTeX_*.ttf / .woff / .woff2
 ```
-
-> **Justificativa para manter `markdown-it-katex.min.js` na árvore:** o `index.html` atual não depende dele para renderizar fórmulas, pois registra a renderização matemática diretamente sobre `markdown-it` usando `window.katex`. Mesmo assim, o arquivo permanece documentado porque está distribuído em `libs/`, aparece no inventário de terceiros e deve manter sua atribuição/licença enquanto fizer parte do pacote do repositório. Se ele deixar de ser distribuído, a árvore acima e `LICENCAS-E-ATRIBUICOES.md` devem ser atualizados juntos.
 
 ---
 
@@ -567,7 +564,7 @@ A árvore abaixo representa a estrutura esperada do repositório completo. Algun
 
 O código autoral do projeto está licenciado sob a **MIT License**. Veja [LICENSE](./LICENSE).
 
-As bibliotecas, fontes, estilos e ativos de terceiros distribuídos em `libs/` mantêm suas próprias licenças de origem. Veja o inventário em [LICENCAS-E-ATRIBUICOES.md](./LICENCAS-E-ATRIBUICOES.md).
+As bibliotecas, fontes, estilos e ativos de terceiros distribuídos em `libs/` mantêm suas próprias licenças de origem. Veja o inventário em [LICENCAS-E-ATRIBUICOES.md](./LICENCAS-E-ATRIBUICOES.md) e os textos completos em [LICENCAS-DE-TERCEIROS.txt](./LICENCAS-DE-TERCEIROS.txt).
 
 ---
 
@@ -575,4 +572,4 @@ As bibliotecas, fontes, estilos e ativos de terceiros distribuídos em `libs/` m
 
 O **ANOTAÇÕES** é uma proposta prática para quem quer unir a simplicidade de arquivos locais com a ergonomia de uma interface web moderna. Ele funciona como editor, organizador e leitor técnico para `.txt` e `.md`, com um diferencial importante: o conteúdo continua em uma pasta real do seu computador. ✨
 
-**Release documentada neste README: v1.0.24.**
+**Release documentada neste README: v1.1.0-rc.1.**
